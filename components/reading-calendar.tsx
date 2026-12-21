@@ -62,7 +62,7 @@ const STALE_MS = 30 * 60_000
 
 /** 배포된 데이터가 이보다 오래되면 예약 실행이 멈춘 것으로 보고 알린다 */
 const STOPPED_MS = 48 * 60 * 60_000
-const WORKFLOW_URL = 'https://github.com/shorrysorry/notion-reading-calendar/actions/workflows/pages.yml'
+const WORKFLOW_URL = 'https://github.com/shorrysorry/notion-embeds/actions/workflows/pages.yml'
 
 const pagesBasePath = process.env.NEXT_PUBLIC_CALENDAR_BASE_PATH || ''
 
