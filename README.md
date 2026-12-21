@@ -51,7 +51,7 @@ NOTION_ONGOING_DATA_SOURCE_ID=
 
 ## GitHub Pages
 
-[공개 위젯](https://shorrysorry.github.io/notion-reading-calendar/widget/)을 Book 페이지에 임베드할 수 있습니다.
+[공개 위젯](https://shorrysorry.github.io/notion-embeds/widget/)을 Book 페이지에 임베드할 수 있습니다.
 
 GitHub Actions가 매시 00분·15분·30분·45분에 Notion의 도서 목록과 `Reading Log v2`를 읽습니다. 공개용 JSON에 제목, 표지, 독서 날짜, 회차를 담아 정적 사이트와 함께 배포합니다. 변경 사항은 다음 배포가 끝나면 표시됩니다. `main`에 푸시하거나 Actions에서 `Publish reading calendar`를 수동으로 실행해도 갱신됩니다. 조회에 실패하면 마지막으로 배포한 사이트가 계속 제공됩니다.
 

@@ -57,7 +57,7 @@
 
 ### 0-6. 로컬 작업 환경
 
-- 경로: `~/dev/notion-reading-calendar`. 원격은 `https://shorrysorry@github.com/shorrysorry/notion-reading-calendar.git`이다. 원격 주소에 계정명을 넣어야 keychain이 개인 계정(`shorrysorry`)의 인증을 쓴다.
+- 경로: `~/dev/notion-embeds`. 원격은 `https://github.com/shorrysorry/notion-embeds.git`이다.
 - 이 레포의 로컬 git 작성자는 `shorrysorry` / GitHub noreply 이메일로 설정돼 있다. 공개 레포라 회사 계정이 커밋에 남지 않게 하기 위해서다.
 - `docs/plan-v1.md`는 참고용 v1 원본이다. 노션 ID와 링크는 가려져 있다.
 
