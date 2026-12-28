@@ -4,10 +4,10 @@
 import { useSearchParams } from 'next/navigation'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import BookDialog from './book-dialog'
-import Bookshelf from './bookshelf'
+import Bookshelf, { loadSlots } from './bookshelf'
 import { PALETTE } from '@/lib/calendar/colors'
 import { addMonths, MAX_MONTH, MIN_MONTH, monthOf, parseMonth, todayInSeoul } from '@/lib/calendar/date'
-import { renderMonthImage, renderYearImage, type ImageFormat } from '@/lib/calendar/image'
+import { renderMonthImage, renderShelfImage, renderYearImage, type ImageFormat } from '@/lib/calendar/image'
 import {
   buildMonthLayout,
   gridColumn,
@@ -15,6 +15,7 @@ import {
 } from '@/lib/calendar/layout'
 import { normalizeCalendar } from '@/lib/calendar/normalize'
 import { sortByCompletion } from '@/lib/calendar/order'
+import { arrangeShelf, decodeShelf, encodeShelf } from '@/lib/calendar/shelf'
 import type { CalendarResponse, Entry, LocalDate, Month } from '@/lib/calendar/types'
 import styles from './reading-calendar.module.css'
 
@@ -96,12 +97,14 @@ function isDarkTheme(): boolean {
 /**
  * 노션 임베드는 iframe 안의 다운로드를 조용히 막지만 새 창은 허용한다.
  * 같은 달과 테마로 위젯을 새 탭에 열고, 그 탭이 save를 보고 저장한다.
+ * 새 탭은 임베드의 저장소를 읽지 못하므로 책장 모양도 주소로 넘긴다.
  */
-function openSaveTab(month: Month, format: ImageFormat) {
+function openSaveTab(month: Month, format: ImageFormat, shelf: string | null) {
   const url = new URL(window.location.href)
   url.searchParams.set('month', month)
   url.searchParams.set('theme', isDarkTheme() ? 'dark' : 'light')
   url.searchParams.set('save', format)
+  if (shelf !== null) url.searchParams.set('shelf', shelf)
   window.open(url, '_blank', 'noopener')
 }
 
@@ -152,6 +155,8 @@ export default function ReadingCalendar() {
   const [brokenCovers, setBrokenCovers] = useState<ReadonlySet<string>>(new Set())
   const [isNarrow, setIsNarrow] = useState(false)
   const [openDate, setOpenDate] = useState<LocalDate | null>(null)
+  // 저장소를 읽을 수 없는 서버에서는 빈 책장이지만, 데이터를 받기 전에는 그리지 않아 어긋나지 않는다
+  const [shelfSlots, setShelfSlots] = useState(loadSlots)
   const [imageState, setImageState] = useState<'idle' | 'saving' | 'failed'>('idle')
 
   const rootRef = useRef<HTMLDivElement>(null)
@@ -245,18 +250,21 @@ export default function ReadingCalendar() {
     window.history.replaceState(window.history.state, '', url)
   }
 
-  const saveImage = useCallback(async (format: ImageFormat) => {
+  const saveImage = useCallback(async (format: ImageFormat, slots = shelfSlots) => {
     if (!calendar || !layout) return
     const isYear = view === 'year'
+    const isShelf = view === 'shelf'
     setImageState('saving')
     try {
-      const blob = isYear
+      const blob = isShelf
+        ? await renderShelfImage(arrangeShelf(calendar.shelfBooks, slots), format)
+        : isYear
         ? await renderYearImage(yearBooks, yearLabel(calendar.month), format)
         : await renderMonthImage(layout, { title: monthLabel(calendar.month), weekdays: WEEKDAYS }, format)
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url
-      link.download = `reading-calendar-${isYear ? calendar.month.slice(0, 4) : calendar.month}${format === 'story' ? '-story' : ''}.png`
+      link.download = `reading-calendar-${isShelf ? 'shelf' : isYear ? calendar.month.slice(0, 4) : calendar.month}${format === 'story' ? '-story' : ''}.png`
       link.click()
       // 다운로드가 시작되기 전에 주소가 해제되지 않게 한다
       setTimeout(() => URL.revokeObjectURL(url), 60_000)
@@ -264,21 +272,28 @@ export default function ReadingCalendar() {
     } catch {
       setImageState('failed')
     }
-  }, [calendar, layout, view, yearBooks])
+  }, [calendar, layout, shelfSlots, view, yearBooks])
 
   // 임베드에서 연 저장용 탭이면 달력을 받은 뒤 한 번 저장한다
   useEffect(() => {
-    if (!layout) return
+    if (!calendar || !layout) return
     const url = new URL(window.location.href)
     const format = url.searchParams.get('save')
     if (format !== 'feed' && format !== 'story') return
     // 새로고침할 때 다시 저장하거나 테마 선택을 덮어쓰지 않게 지운다
     url.searchParams.delete('save')
     url.searchParams.delete('theme')
+    const shelf = url.searchParams.get('shelf')
+    url.searchParams.delete('shelf')
     window.history.replaceState(window.history.state, '', url)
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 주소로 요청받은 저장을 시작한다
-    void saveImage(format)
-  }, [layout, saveImage])
+    if (shelf === null) void saveImage(format)
+    else {
+      const slots = decodeShelf(shelf, calendar.shelfBooks)
+      setShelfSlots(slots)
+      void saveImage(format, slots)
+    }
+  }, [calendar, layout, saveImage])
 
   if (invalidParam) {
     return (
@@ -382,7 +397,7 @@ export default function ReadingCalendar() {
               {refreshing ? '…' : '↻'}
             </button>
           </nav>
-          {isShelf ? null : IMAGE_BUTTONS.map(({ format, label, icon }) => (
+          {IMAGE_BUTTONS.map(({ format, label, icon }) => (
             <button
               key={format}
               type="button"
@@ -390,8 +405,9 @@ export default function ReadingCalendar() {
               aria-label={label}
               title={label}
               aria-busy={imageState === 'saving'}
-              disabled={imageState === 'saving' || (isYear && yearBooks.length === 0)}
-              onClick={() => (window.self === window.top ? void saveImage(format) : openSaveTab(calendar.month, format))}
+              disabled={imageState === 'saving' || (isYear && yearBooks.length === 0) || (isShelf && calendar.shelfBooks.length === 0)}
+              onClick={() => (window.self === window.top ? void saveImage(format)
+                : openSaveTab(calendar.month, format, isShelf ? encodeShelf(arrangeShelf(calendar.shelfBooks, shelfSlots)) : null))}
             >
               <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d={icon} />
@@ -404,6 +420,8 @@ export default function ReadingCalendar() {
       {isShelf ? (
         <Bookshelf
           books={calendar.shelfBooks}
+          slots={shelfSlots}
+          onSlotsChange={setShelfSlots}
           renderBook={(entry) => <div className={coverClass(entry)}>{renderFace(entry)}</div>}
           onOpenMonth={(month) => {
             changeView('month')

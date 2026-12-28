@@ -11,6 +11,13 @@
   /* 배경과 비슷한 색의 표지도 윤곽이 보이게 한다 */
   --cover-edge: rgb(128 128 128 / 40%);
 
+  /* 책장 미리보기 카드 */
+  --preview-surface: #ffffff;
+  --preview-edge: #c9c9c9;
+  /* 책장 선반 */
+  --wood: #d9c3a5;
+  --wood-edge: #b99b74;
+
   --dark-background: #191919;
   --dark-foreground: #e6e6e6;
   --dark-muted: #9b9b9b;
@@ -19,6 +26,10 @@
   --dark-saturday: #7aa2f7;
   --dark-sunday: #f28b82;
   --dark-surface: #222222;
+  --dark-preview-surface: #333333;
+  --dark-preview-edge: #6a6a6a;
+  --dark-wood: #5b4732;
+  --dark-wood-edge: #3f3122;
 }
 
 :root[data-theme='light'] {
@@ -35,6 +46,10 @@
   --saturday: var(--dark-saturday);
   --sunday: var(--dark-sunday);
   --surface: var(--dark-surface);
+  --preview-surface: var(--dark-preview-surface);
+  --preview-edge: var(--dark-preview-edge);
+  --wood: var(--dark-wood);
+  --wood-edge: var(--dark-wood-edge);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -47,6 +62,10 @@
     --saturday: var(--dark-saturday);
     --sunday: var(--dark-sunday);
     --surface: var(--dark-surface);
+    --preview-surface: var(--dark-preview-surface);
+    --preview-edge: var(--dark-preview-edge);
+    --wood: var(--dark-wood);
+    --wood-edge: var(--dark-wood-edge);
   }
 }
 

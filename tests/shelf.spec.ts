@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
 
 // 책장 보기. 데모 데이터의 완독 순서는 바다의 기록, 오래된 지도, 저녁의 이름, 가을 편지이고, 읽는 중인 책이 뒤에 온다.
@@ -31,7 +32,6 @@ test('달력에서 책장을 열고 돌아온다', async ({ page }) => {
   await page.getByRole('button', { name: '책장' }).click()
   await expect(page).toHaveURL(/\?month=2026-09&view=shelf$/)
   await expect(titles(page)).toHaveText(DEFAULT)
-  await expect(page.getByRole('button', { name: /이미지 저장/ })).toHaveCount(0)
   await page.getByRole('button', { name: '월별' }).click()
   await expect(page.getByRole('heading', { level: 2, name: '2026년 9월' })).toBeVisible()
 })
@@ -121,6 +121,67 @@ test('읽는 중인 책은 책갈피를 꽂아 끝에 두고, 옮길 수 있고,
   await expect(page.getByRole('dialog')).toContainText('읽는 중 · 2026. 09. 15 시작')
   await page.getByRole('button', { name: '달력에서 보기' }).click()
   await expect(page.getByRole('heading', { level: 2, name: '2026년 9월' })).toBeVisible()
+})
+
+test('마우스를 올리면 앞표지를 미리 보여 주고, 끌거나 벗어나면 숨긴다', async ({ page }) => {
+  await openShelf(page)
+  const cover = page.locator('body > div[aria-hidden="true"] img')
+  await spine(page, '가을 편지').hover()
+  await expect(cover).toBeVisible()
+  const box = (await cover.boundingBox())!
+  const { width, height } = page.viewportSize()!
+  expect(Math.min(box.x, box.y, width - box.x - box.width, height - box.y - box.height)).toBeGreaterThanOrEqual(0)
+  await page.mouse.move(2, 2)
+  await expect(cover).toHaveCount(0)
+
+  await dragBefore(page, '가을 편지', '바다의 기록')
+  await page.waitForTimeout(300)
+  await expect(cover).toHaveCount(0)
+  await page.mouse.up()
+})
+
+test('책장을 피드와 스토리 크기로 저장하고, 꾸민 모양이 이미지에 담긴다', async ({ page }) => {
+  await openShelf(page)
+  const save = async (name: RegExp) => {
+    const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name }).click()])
+    const png = await readFile(await download.path())
+    return { file: download.suggestedFilename(), size: [png.readUInt32BE(16), png.readUInt32BE(20)], png }
+  }
+  const before = await save(/피드용 이미지 저장/)
+  expect([before.file, before.size]).toEqual(['reading-calendar-shelf.png', [1080, 1350]])
+  const story = await save(/스토리용 이미지 저장/)
+  expect([story.file, story.size]).toEqual(['reading-calendar-shelf-story.png', [1080, 1920]])
+  expect((await save(/피드용 이미지 저장/)).png.equals(before.png)).toBe(true)
+
+  await dragBefore(page, '가을 편지', '바다의 기록')
+  await page.mouse.up()
+  expect((await save(/피드용 이미지 저장/)).png.equals(before.png)).toBe(false)
+})
+
+test('임베드에서 저장하면 저장소를 읽지 못하는 새 탭도 꾸민 책장을 저장한다', async ({ page, context, baseURL }) => {
+  await page.route('**/host', (route) => route.fulfill({
+    contentType: 'text/html',
+    body: `<iframe width="900" height="700" src="${baseURL}/widget?view=shelf"
+      sandbox="allow-scripts allow-popups allow-forms allow-same-origin allow-popups-to-escape-sandbox"></iframe>`,
+  }))
+  await page.goto('/host')
+  const frame = page.frameLocator('iframe')
+  await frame.getByRole('button', { name: '바다의 기록' }).click()
+  await frame.getByRole('button', { name: '오른쪽으로' }).click()
+  await frame.getByRole('button', { name: '표지가 보이게 세우기' }).click()
+  await page.keyboard.press('Escape')
+  // 분리된 저장소를 흉내 내어 새 탭이 열리기 전에 저장값을 지운다
+  await context.addInitScript(() => localStorage.removeItem('reading-calendar-shelf'))
+  const downloads: string[] = []
+  context.on('page', (tab) => tab.on('download', (download) => downloads.push(download.suggestedFilename())))
+  const [tab] = await Promise.all([
+    context.waitForEvent('page'),
+    frame.getByRole('button', { name: /피드용 이미지 저장/ }).click(),
+  ])
+  await expect.poll(() => downloads).toEqual(['reading-calendar-shelf.png'])
+  await expect(titles(tab)).toHaveText(['오래된 지도', '바다의 기록', '저녁의 이름', '가을 편지', ...READING])
+  await expect(titles(tab).nth(1).locator('img')).toHaveCount(1)
+  await expect(tab).toHaveURL(/\?view=shelf&month=2026-09$/)
 })
 
 test('저장소가 막혀 있으면 옮기되 저장할 수 없다고 알린다', async ({ page }) => {

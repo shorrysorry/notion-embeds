@@ -1,5 +1,5 @@
 // 책장 보기의 순서와 책등 모양
-import { colorHash } from './colors'
+import { colorHash, PALETTE } from './colors'
 import type { Entry } from './types'
 
 /** 저장한 자리 하나. 책 ID는 노션 토큰을 바꾸면 달라지므로 제목도 함께 남긴다 */
@@ -40,6 +40,23 @@ export function arrangeShelf(books: Entry[], slots: ShelfSlot[]): ShelfBook[] {
   return [...placed, ...rest.values()]
 }
 
+/**
+ * 책장 모양을 주소에 담을 짧은 문자열로 바꾼다.
+ * 노션 임베드와 새 탭은 저장소가 분리되어 새 탭이 책장 순서를 직접 읽을 수 없다.
+ */
+export function encodeShelf(shelf: ShelfBook[]): string {
+  return shelf.map((book) => `${book.bookId.slice(0, 8)}${book.front ? '*' : ''}`).join('.')
+}
+
+export function decodeShelf(text: string, books: Entry[]): ShelfSlot[] {
+  return text.split('.').flatMap((part): ShelfSlot[] => {
+    const front = part.endsWith('*')
+    const key = front ? part.slice(0, -1) : part
+    const book = books.find(({ bookId }) => bookId.slice(0, 8) === key)
+    return book ? [{ id: book.bookId, title: book.title, ...(front ? { front } : {}) }] : []
+  })
+}
+
 /** 책을 빼낸 뒤 남은 책들의 index 자리에 꽂는다 */
 export function moveBook(books: ShelfBook[], bookId: string, index: number): ShelfBook[] {
   const book = books.find((item) => item.bookId === bookId)
@@ -72,6 +89,28 @@ export function pickSpineColor(pixels: Uint8ClampedArray): string | null {
   const top = [...buckets.values()].sort((a, b) => b.weight - a.weight)[0]
   if (!top) return null
   return `#${[top.r, top.g, top.b].map((sum) => Math.round(sum / top.count).toString(16).padStart(2, '0')).join('')}`
+}
+
+/** 표지에서 책등 색을 뽑는다 */
+export function coverSpineColor(cover: ImageBitmap): string | null {
+  const canvas = document.createElement('canvas')
+  canvas.width = 24
+  canvas.height = 36
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return null
+  ctx.drawImage(cover, 0, 0, canvas.width, canvas.height)
+  return pickSpineColor(ctx.getImageData(0, 0, canvas.width, canvas.height).data)
+}
+
+/** 표지 색을 알 수 없는 책의 책등 색 */
+export function fallbackSpineColor(title: string): string {
+  return PALETTE[colorHash(title) % PALETTE.length]
+}
+
+/** 책장에서 차지하는 크기. 앞표지는 2:3 비율이다 */
+export function shelfSize(book: ShelfBook): { width: number; height: number } {
+  const { width, height } = spineSize(book.title)
+  return { width: book.front ? Math.round((height * 2) / 3) : width, height }
 }
 
 /** 책등 색(#rrggbb) 위에서 대비가 더 큰 글자색 */

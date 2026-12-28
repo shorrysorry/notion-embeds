@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { DEMO_ENTRIES, DEMO_TODAY } from '@/lib/calendar/fixture'
 import { normalizeCalendar } from '@/lib/calendar/normalize'
-import { arrangeShelf, moveBook, parseSlots, pickSpineColor, spineInk, toSlots } from '@/lib/calendar/shelf'
+import { fitShelf } from '@/lib/calendar/image'
+import { arrangeShelf, decodeShelf, encodeShelf, moveBook, parseSlots, pickSpineColor, spineInk, toSlots } from '@/lib/calendar/shelf'
 import type { DoneEntry, Entry } from '@/lib/calendar/types'
 
 const book = (bookId: string, title = bookId): DoneEntry => ({
@@ -47,6 +48,21 @@ describe('책장', () => {
     expect(parseSlots(JSON.stringify(toSlots([first, second])))).toEqual([
       { id: 'new', title: '하나', front: true }, { id: 'b', title: 'b' },
     ])
+  })
+
+  it('주소에 담은 책장 모양을 되살리고, 모르는 책은 건너뛴다', () => {
+    const books = [book('aaaaaaaa-1'), book('bbbbbbbb-2')]
+    const shelf = [{ ...books[1], front: true }, books[0]]
+    expect(encodeShelf(shelf)).toBe('bbbbbbbb*.aaaaaaaa')
+    expect(arrangeShelf(books, decodeShelf('zzz.bbbbbbbb*.aaaaaaaa', books))).toEqual(shelf)
+    expect(decodeShelf('', books)).toEqual([])
+  })
+
+  it('이미지에 모든 책을 순서대로, 적은 권수는 더 크게 넣는다', () => {
+    const many = Array.from({ length: 300 }, (_, i) => book(`book-${i}`))
+    const big = fitShelf(many, 1194)
+    expect(big.rows.flat()).toEqual(many)
+    expect(fitShelf(many.slice(0, 5), 1194).scale).toBeGreaterThan(big.scale)
   })
 
   it('책을 빼낸 뒤의 자리에 꽂는다', () => {

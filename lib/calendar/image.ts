@@ -1,8 +1,9 @@
-// 월간 달력과 연도별 표지 모음을 인스타그램 피드(4:5)나 스토리(9:16) 크기 PNG로 그린다.
+// 월간 달력, 연도별 표지 모음, 책장을 인스타그램 피드(4:5)나 스토리(9:16) 크기 PNG로 그린다.
 // 화면을 캡처하지 않고 같은 데이터로 다시 그려 세로 비율에 맞춘다.
 import { PALETTE } from './colors'
 import { STACK_LIMIT, type MonthLayout } from './layout'
-import type { DoneEntry } from './types'
+import { coverSpineColor, fallbackSpineColor, shelfSize, spineInk, type ShelfBook } from './shelf'
+import type { DoneEntry, Entry } from './types'
 
 export type ImageFormat = 'feed' | 'story'
 
@@ -36,6 +37,11 @@ const YEAR_CAPTION = 36
 /** 한두 권뿐인 해에 표지가 지나치게 커지지 않게 한다 */
 const YEAR_MAX_COVER = 480
 
+/** 화면 책장과 같은 비율. 한 줄의 높이, 선반 두께, 줄 사이, 책 사이 (px) */
+const SHELF = { row: 170, plank: 10, gap: 22, space: 2, side: 10 }
+/** 책이 몇 권뿐일 때 지나치게 커지지 않게 한다 */
+const SHELF_MAX_SCALE = 3
+
 type ImageLabels = { title: string; weekdays: string[] }
 
 type Brush = {
@@ -45,8 +51,8 @@ type Brush = {
   covers: Map<string, ImageBitmap>
 }
 
-/** 배경, 제목, 완독 권수까지 그린 캔버스를 준비한다. 권수가 0이면 쓰지 않는다 */
-async function createBrush(format: ImageFormat, title: string, count: number, entries: DoneEntry[]): Promise<Brush> {
+/** 배경, 제목, 권수까지 그린 캔버스를 준비한다. 권수가 비어 있으면 쓰지 않는다 */
+async function createBrush(format: ImageFormat, title: string, count: string, entries: Entry[]): Promise<Brush> {
   const canvas = document.createElement('canvas')
   canvas.width = IMAGE_WIDTH
   canvas.height = FORMATS[format].height
@@ -71,11 +77,11 @@ async function createBrush(format: ImageFormat, title: string, count: number, en
   ctx.font = font(52, 700)
   ctx.fillText(title, MARGIN, TITLE_BASELINE)
 
-  if (count > 0) {
+  if (count) {
     ctx.fillStyle = color('muted')
     ctx.font = font(32, 600)
     ctx.textAlign = 'right'
-    ctx.fillText(`${count}권 완독`, IMAGE_WIDTH - MARGIN, TITLE_BASELINE)
+    ctx.fillText(count, IMAGE_WIDTH - MARGIN, TITLE_BASELINE)
     ctx.textAlign = 'left'
   }
 
@@ -93,7 +99,7 @@ export async function renderMonthImage(layout: MonthLayout, labels: ImageLabels,
   const gridBottom = contentHeightOf(format) - 36
   const days = [...layout.coversByDate.values()]
   const count = days.reduce((sum, list) => sum + list.length, 0)
-  const brush = await createBrush(format, labels.title, count, days.flatMap((list) => list.slice(0, STACK_LIMIT)))
+  const brush = await createBrush(format, labels.title, count > 0 ? `${count}권 완독` : '', days.flatMap((list) => list.slice(0, STACK_LIMIT)))
   const { ctx, color, font } = brush
   /** 일요일 0 ~ 토요일 6 */
   const dayColor = (col: number) => color(col === 0 ? 'sunday' : col === 6 ? 'saturday' : 'muted')
@@ -169,7 +175,7 @@ export async function renderMonthImage(layout: MonthLayout, labels: ImageLabels,
 
 /** 한 해에 완독한 책의 표지를 가능한 한 크게 채워 그린다 */
 export async function renderYearImage(books: DoneEntry[], title: string, format: ImageFormat): Promise<Blob> {
-  const brush = await createBrush(format, title, books.length, books)
+  const brush = await createBrush(format, title, `${books.length}권 완독`, books)
   const { ctx, color, font } = brush
   const yearHeight = contentHeightOf(format) - MARGIN - YEAR_TOP
   const { columns, width } = fitYearGrid(books.length, yearHeight)
@@ -208,6 +214,127 @@ export function fitYearGrid(count: number, height: number): { columns: number; w
   return best
 }
 
+/** 책장을 화면과 같은 순서와 모양으로, 가능한 한 크게 그린다 */
+export async function renderShelfImage(books: ShelfBook[], format: ImageFormat): Promise<Blob> {
+  const brush = await createBrush(format, '책장', `${books.length}권`, books)
+  const { ctx, color } = brush
+  const height = contentHeightOf(format) - MARGIN - YEAR_TOP
+  const { scale, rows } = fitShelf(books, height)
+  const pitch = (SHELF.row + SHELF.plank + SHELF.gap) * scale
+  const top = YEAR_TOP + (height - (rows.length * pitch - SHELF.gap * scale)) / 2
+
+  rows.forEach((row, index) => {
+    const floor = top + index * pitch + SHELF.row * scale
+    ctx.fillStyle = color('wood')
+    ctx.fillRect(MARGIN, floor, IMAGE_WIDTH - MARGIN * 2, SHELF.plank * scale)
+    ctx.fillStyle = color('wood-edge')
+    ctx.fillRect(MARGIN, floor + (SHELF.plank - 3) * scale, IMAGE_WIDTH - MARGIN * 2, 3 * scale)
+    let x = MARGIN + SHELF.side * scale
+    for (const book of row) {
+      drawShelfBook(brush, book, x, floor, scale)
+      x += (shelfSize(book).width + SHELF.space) * scale
+    }
+  })
+  return toPng(brush)
+}
+
+/** 모든 책이 들어가는 가장 큰 배율과 줄 나눔 */
+export function fitShelf(books: ShelfBook[], height: number): { scale: number; rows: ShelfBook[][] } {
+  for (let scale = SHELF_MAX_SCALE; ; scale *= 0.98) {
+    const limit = (IMAGE_WIDTH - MARGIN * 2) / scale - SHELF.side * 2
+    const rows: ShelfBook[][] = []
+    let used = Infinity
+    for (const book of books) {
+      const { width } = shelfSize(book)
+      if (used + SHELF.space + width > limit) {
+        rows.push([])
+        used = -SHELF.space
+      }
+      rows[rows.length - 1].push(book)
+      used += SHELF.space + width
+    }
+    const needed = rows.length * (SHELF.row + SHELF.plank + SHELF.gap) - SHELF.gap
+    if (needed * scale <= height) return { scale, rows }
+  }
+}
+
+function drawShelfBook(brush: Brush, book: ShelfBook, x: number, floor: number, scale: number) {
+  const { ctx, color, font, covers } = brush
+  const size = shelfSize(book)
+  const width = size.width * scale
+  const height = size.height * scale
+  const y = floor - height
+  ctx.save()
+  ctx.textBaseline = 'middle'
+  if (book.front) drawCover(brush, x, y, width, { id: book.id, title: book.title }, false)
+  else {
+    const cover = covers.get(book.id)
+    const background = (cover && coverSpineColor(cover)) ?? fallbackSpineColor(book.title)
+    ctx.save()
+    ctx.beginPath()
+    ctx.roundRect(x, y, width, height, [3 * scale, 3 * scale, scale, scale])
+    ctx.fillStyle = background
+    ctx.fill()
+    ctx.clip()
+    const shade = ctx.createLinearGradient(x, 0, x + width, 0)
+    shade.addColorStop(0, 'rgb(255 255 255 / 35%)')
+    shade.addColorStop(0.18, 'rgb(255 255 255 / 0%)')
+    shade.addColorStop(0.82, 'rgb(0 0 0 / 0%)')
+    shade.addColorStop(1, 'rgb(0 0 0 / 25%)')
+    ctx.fillStyle = shade
+    ctx.fillRect(x, y, width, height)
+    ctx.strokeStyle = color('cover-edge')
+    ctx.lineWidth = 2 * scale
+    ctx.stroke()
+    ctx.fillStyle = spineInk(background)
+    ctx.globalAlpha = 0.45
+    for (const line of [8, 10, size.height - 11, size.height - 9]) ctx.fillRect(x, y + line * scale, width, scale)
+    ctx.globalAlpha = 1
+    ctx.font = font(12 * scale, 600)
+    drawVertical(ctx, book.title, x + width / 2, y + height / 2, height - 32 * scale, 12 * scale)
+    ctx.restore()
+  }
+  if (book.status === 'ongoing') {
+    const right = x + width - 4 * scale
+    const left = right - 8 * scale
+    const top = y - 7 * scale
+    ctx.fillStyle = '#d8373f'
+    ctx.beginPath()
+    ctx.moveTo(left, top)
+    ctx.lineTo(right, top)
+    ctx.lineTo(right, top + 34 * scale)
+    ctx.lineTo((left + right) / 2, top + 29 * scale)
+    ctx.lineTo(left, top + 34 * scale)
+    ctx.fill()
+  }
+  ctx.restore()
+}
+
+/** 세로쓰기. 한글·한자·가나는 세워 쓰고 숫자와 영문은 눕혀 쓴다. 넘치면 말줄임한다 */
+function drawVertical(ctx: CanvasRenderingContext2D, text: string, x: number, centerY: number, height: number, fontSize: number) {
+  const isUpright = (char: string) => /[\u1100-\u11ff\u3040-\u30ff\u3130-\u318f\u4e00-\u9fff\uac00-\ud7a3]/.test(char)
+  // 세워 쓴 글자는 너비가 아니라 글자 크기만큼 자리를 차지한다
+  const advance = (char: string) => (isUpright(char) ? fontSize : ctx.measureText(char).width)
+  const lengthOf = (chars: string[]) => chars.reduce((sum, char) => sum + advance(char), 0)
+
+  let chars = [...text]
+  if (lengthOf(chars) > height) {
+    while (chars.length > 0 && lengthOf([...chars, '…']) > height) chars.pop()
+    chars = [...chars.join('').trimEnd(), '…']
+  }
+  let y = centerY - lengthOf(chars) / 2
+  ctx.textAlign = 'center'
+  for (const char of chars) {
+    const size = advance(char)
+    ctx.save()
+    ctx.translate(x, y + size / 2)
+    if (!isUpright(char)) ctx.rotate(Math.PI / 2)
+    ctx.fillText(char, 0, 0)
+    ctx.restore()
+    y += size
+  }
+}
+
 /** 왼쪽 위를 기준으로 알약 모양 표시를 그린다 */
 function drawPill({ ctx, font }: Pick<Brush, 'ctx' | 'font'>, text: string, left: number, top: number, height: number) {
   const width = pillWidth({ ctx, font }, text, height)
@@ -235,7 +362,7 @@ function pillWidth({ ctx, font }: Pick<Brush, 'ctx' | 'font'>, text: string, hei
   return width + height * 0.6
 }
 
-function drawCover({ ctx, color, font, covers }: Brush, x: number, y: number, width: number, entry: DoneEntry, outlined: boolean) {
+function drawCover({ ctx, color, font, covers }: Brush, x: number, y: number, width: number, entry: Pick<DoneEntry, 'id' | 'title' | 'readNumber'>, outlined: boolean) {
   const height = width * 1.5
   if (outlined) {
     // 겹친 표지끼리 구분되게 배경색 테두리를 두른다
@@ -282,7 +409,7 @@ function drawCover({ ctx, color, font, covers }: Brush, x: number, y: number, wi
 }
 
 /** 불러오지 못한 표지는 빼고 돌려준다. 그 자리에는 책 제목을 그린다. */
-async function loadCovers(entries: DoneEntry[]): Promise<Map<string, ImageBitmap>> {
+async function loadCovers(entries: Entry[]): Promise<Map<string, ImageBitmap>> {
   const covers = new Map<string, ImageBitmap>()
   await Promise.all(entries.map(async ({ id, coverUrl }) => {
     if (!coverUrl) return

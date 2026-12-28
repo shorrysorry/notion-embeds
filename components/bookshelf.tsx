@@ -3,9 +3,11 @@
 // 완독한 책과 읽는 중인 책을 책등으로 꽂아 두고 끌어서 순서를 바꾸는 책장
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { colorHash, PALETTE } from '@/lib/calendar/colors'
 import { monthOf } from '@/lib/calendar/date'
-import { arrangeShelf, moveBook, parseSlots, pickSpineColor, spineInk, spineSize, toSlots, type ShelfBook, type ShelfSlot } from '@/lib/calendar/shelf'
+import {
+  arrangeShelf, coverSpineColor, fallbackSpineColor, moveBook, parseSlots, shelfSize, spineInk, toSlots,
+  type ShelfBook, type ShelfSlot,
+} from '@/lib/calendar/shelf'
 import type { Entry, Month } from '@/lib/calendar/types'
 import BookDialog from './book-dialog'
 import styles from './bookshelf.module.css'
@@ -18,13 +20,32 @@ const LONG_PRESS_MS = 300
 /** 끄는 동안 화면 위아래 끝에 이만큼 다가가면 스크롤한다 */
 const SCROLL_EDGE = 48
 
+/** 책 위에 마우스를 이만큼 올려 두면 앞표지를 미리 보여 준다 */
+const PREVIEW_DELAY_MS = 150
+const PREVIEW = { width: 144, height: 248, gap: 10 }
+
+type Preview = { bookId: string; left: number; top: number }
 type Drag = { bookId: string; order: ShelfBook[]; left: number; top: number }
 
 function bookLabel(book: Entry): string {
   return book.status === 'ongoing' ? `${book.title} · 읽는 중` : book.title
 }
 
-function loadSlots(): ShelfSlot[] {
+/** 책을 가리지 않는 자리를 위, 아래, 옆 순서로 찾는다 */
+function previewPosition(book: DOMRect): { left: number; top: number } {
+  const { width, height, gap } = PREVIEW
+  const clamp = (value: number, max: number) => Math.max(gap, Math.min(value, max - gap))
+  const left = clamp(book.left + book.width / 2 - width / 2, window.innerWidth - width)
+  if (book.top - height - gap >= 0) return { left, top: book.top - height - gap }
+  if (book.bottom + gap + height <= window.innerHeight) return { left, top: book.bottom + gap }
+  const right = book.right + gap
+  return {
+    left: right + width <= window.innerWidth ? right : Math.max(gap, book.left - gap - width),
+    top: clamp(book.top, window.innerHeight - height),
+  }
+}
+
+export function loadSlots(): ShelfSlot[] {
   try {
     return parseSlots(localStorage.getItem(STORAGE_KEY))
   } catch {
@@ -42,14 +63,9 @@ function readSpineColor(url: string): Promise<string | null> {
       const response = await fetch(url, { referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(8000) })
       if (!response.ok) return null
       const bitmap = await createImageBitmap(await response.blob())
-      const canvas = document.createElement('canvas')
-      canvas.width = 24
-      canvas.height = 36
-      const ctx = canvas.getContext('2d')
-      if (!ctx) return null
-      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+      const color = coverSpineColor(bitmap)
       bitmap.close()
-      return pickSpineColor(ctx.getImageData(0, 0, canvas.width, canvas.height).data)
+      return color
     })().catch(() => null)
     spineColors.set(url, color)
   }
@@ -91,32 +107,35 @@ function dropIndex(list: HTMLElement, order: ShelfBook[], bookId: string, x: num
 
 type BookshelfProps = {
   books: Entry[]
+  slots: ShelfSlot[]
+  onSlotsChange: (slots: ShelfSlot[]) => void
   renderBook: (entry: Entry) => ReactNode
   /** null이면 이번 달 */
   onOpenMonth: (month: Month | null) => void
 }
 
-export default function Bookshelf({ books, renderBook, onOpenMonth }: BookshelfProps) {
-  // 책장은 데이터를 받은 뒤 브라우저에서만 그려지므로 바로 저장소를 읽을 수 있다
-  const [slots, setSlots] = useState(loadSlots)
+export default function Bookshelf({ books, slots, onSlotsChange, renderBook, onOpenMonth }: BookshelfProps) {
   const [saveFailed, setSaveFailed] = useState(false)
   const [drag, setDrag] = useState<Drag | null>(null)
-  const [openId, setOpenId] = useState<string | null>(null)
+  const [preview, setPreview] = useState<Preview | null>(null)
+  // 닫자마자 같은 책을 다시 열면 앞 창의 늦은 close가 새 창을 닫지 않도록 열 때마다 새 창으로 만든다
+  const [open, setOpen] = useState<{ bookId: string; key: number } | null>(null)
   const colors = useSpineColors(books)
 
   const listRef = useRef<HTMLUListElement>(null)
   const gestureRef = useRef<AbortController | null>(null)
   const draggingRef = useRef(false)
   const suppressClickRef = useRef(false)
+  const previewTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined)
 
   const shelf = arrangeShelf(books, slots)
-  const openIndex = shelf.findIndex((book) => book.bookId === openId)
+  const openIndex = shelf.findIndex((book) => book.bookId === open?.bookId)
   const openBook = shelf[openIndex]
   const reordered = shelf.some((book, index) => book.bookId !== books[index].bookId)
 
   const save = (order: ShelfBook[]) => {
     const next = toSlots(order)
-    setSlots(next)
+    onSlotsChange(next)
     try {
       // 기본 상태와 같으면 저장값을 남기지 않는다
       if (order.some((book, index) => book.front || book.bookId !== books[index].bookId)) localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
@@ -137,10 +156,25 @@ export default function Bookshelf({ books, renderBook, onOpenMonth }: BookshelfP
     return () => {
       list?.removeEventListener('touchmove', blockScroll)
       gestureRef.current?.abort()
+      clearTimeout(previewTimerRef.current)
     }
   }, [])
 
+  const hidePreview = () => {
+    clearTimeout(previewTimerRef.current)
+    setPreview(null)
+  }
+  const showPreview = (event: ReactPointerEvent<HTMLButtonElement>, book: ShelfBook) => {
+    if (event.pointerType !== 'mouse' || event.buttons !== 0 || draggingRef.current || book.front) return
+    const button = event.currentTarget
+    clearTimeout(previewTimerRef.current)
+    previewTimerRef.current = setTimeout(() => {
+      setPreview({ bookId: book.bookId, ...previewPosition(button.getBoundingClientRect()) })
+    }, PREVIEW_DELAY_MS)
+  }
+
   const startGesture = (event: ReactPointerEvent<HTMLButtonElement>, bookId: string) => {
+    hidePreview()
     if (event.button !== 0 || !event.isPrimary) return
     gestureRef.current?.abort()
     const gesture = new AbortController()
@@ -214,9 +248,8 @@ export default function Bookshelf({ books, renderBook, onOpenMonth }: BookshelfP
 
   const spineClass = (book: ShelfBook, extra: string) => [styles.spine, book.front && styles.front, extra].filter(Boolean).join(' ')
   const spineStyle = (book: ShelfBook): CSSProperties => {
-    const color = colors.get(book.bookId) ?? PALETTE[colorHash(book.title) % PALETTE.length]
-    const { width, height } = spineSize(book.title)
-    return { width: book.front ? Math.round((height * 2) / 3) : width, height, background: color, color: spineInk(color) }
+    const color = colors.get(book.bookId) ?? fallbackSpineColor(book.title)
+    return { ...shelfSize(book), background: color, color: spineInk(color) }
   }
   const renderFace = (book: ShelfBook) => (
     <>
@@ -230,6 +263,7 @@ export default function Bookshelf({ books, renderBook, onOpenMonth }: BookshelfP
     </>
   )
   const position = drag && new Map(drag.order.map((book, index) => [book.bookId, index]))
+  const previewBook = preview && shelf.find((book) => book.bookId === preview.bookId)
   const dragged = drag && shelf.find((book) => book.bookId === drag.bookId)
 
   if (books.length === 0) return <p className={styles.empty}>책장에 꽂을 책이 없어요.</p>
@@ -244,16 +278,17 @@ export default function Bookshelf({ books, renderBook, onOpenMonth }: BookshelfP
               type="button"
               className={spineClass(book, book.bookId === drag?.bookId ? styles.vacant : '')}
               style={spineStyle(book)}
-              title={bookLabel(book)}
               aria-label={bookLabel(book)}
               aria-haspopup="dialog"
               onPointerDown={(event) => startGesture(event, book.bookId)}
+              onPointerEnter={(event) => showPreview(event, book)}
+              onPointerLeave={hidePreview}
               onContextMenu={(event) => {
                 // 터치로 길게 누를 때 뜨는 메뉴가 끌기를 끊지 않게 한다
                 if (gestureRef.current && !gestureRef.current.signal.aborted) event.preventDefault()
               }}
               onClick={() => {
-                if (!suppressClickRef.current) setOpenId(book.bookId)
+                if (!suppressClickRef.current) setOpen((prev) => ({ bookId: book.bookId, key: (prev?.key ?? 0) + 1 }))
               }}
             >
               {renderFace(book)}
@@ -281,8 +316,16 @@ export default function Bookshelf({ books, renderBook, onOpenMonth }: BookshelfP
         document.body,
       ) : null}
 
+      {preview && previewBook ? createPortal(
+        <div className={styles.preview} style={{ left: preview.left, top: preview.top, width: PREVIEW.width }} aria-hidden="true">
+          {renderBook(previewBook)}
+          <p>{previewBook.title}</p>
+        </div>,
+        document.body,
+      ) : null}
+
       {openBook ? (
-        <BookDialog title={openBook.title} onClose={() => setOpenId(null)}>
+        <BookDialog key={open?.key} title={openBook.title} onClose={() => setOpen(null)}>
           <div className={styles.detail}>
             {renderBook(openBook)}
             <div className={styles.detailActions}>
