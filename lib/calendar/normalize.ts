@@ -117,8 +117,9 @@ export function normalizeCalendar(
 
   const year = month.slice(0, 4)
   const yearBooks = numberedDone.filter((entry) => entry.end.slice(0, 4) === year)
-  const shelfBooks = numberedDone.filter((entry, index) =>
-    !numberedDone.some((other, otherIndex) => otherIndex > index && other.bookId === entry.bookId))
+  // 같은 책은 나중 기록만 남긴다. 다시 읽는 중인 책은 읽는 중으로 꽂는다
+  const shelfBooks = [...numberedDone, ...datedOngoing, ...undatedOngoing].filter((entry, index, all) =>
+    !all.some((other, otherIndex) => otherIndex > index && other.bookId === entry.bookId))
 
   return { response: { month, today, entries, undatedOngoing, yearBooks, shelfBooks }, stats }
 }

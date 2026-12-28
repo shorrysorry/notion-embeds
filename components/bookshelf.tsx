@@ -1,12 +1,12 @@
 'use client'
 
-// 완독한 책을 책등으로 꽂아 두고 끌어서 순서를 바꾸는 책장
+// 완독한 책과 읽는 중인 책을 책등으로 꽂아 두고 끌어서 순서를 바꾸는 책장
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { colorHash, PALETTE } from '@/lib/calendar/colors'
 import { monthOf } from '@/lib/calendar/date'
 import { arrangeShelf, moveBook, parseSlots, pickSpineColor, spineInk, spineSize, toSlots, type ShelfBook, type ShelfSlot } from '@/lib/calendar/shelf'
-import type { DoneEntry, Month } from '@/lib/calendar/types'
+import type { Entry, Month } from '@/lib/calendar/types'
 import BookDialog from './book-dialog'
 import styles from './bookshelf.module.css'
 
@@ -19,6 +19,10 @@ const LONG_PRESS_MS = 300
 const SCROLL_EDGE = 48
 
 type Drag = { bookId: string; order: ShelfBook[]; left: number; top: number }
+
+function bookLabel(book: Entry): string {
+  return book.status === 'ongoing' ? `${book.title} · 읽는 중` : book.title
+}
 
 function loadSlots(): ShelfSlot[] {
   try {
@@ -52,7 +56,7 @@ function readSpineColor(url: string): Promise<string | null> {
   return color
 }
 
-function useSpineColors(books: DoneEntry[]): ReadonlyMap<string, string> {
+function useSpineColors(books: Entry[]): ReadonlyMap<string, string> {
   const [colors, setColors] = useState<ReadonlyMap<string, string>>(new Map())
   useEffect(() => {
     let active = true
@@ -86,9 +90,10 @@ function dropIndex(list: HTMLElement, order: ShelfBook[], bookId: string, x: num
 }
 
 type BookshelfProps = {
-  books: DoneEntry[]
-  renderBook: (entry: DoneEntry) => ReactNode
-  onOpenMonth: (month: Month) => void
+  books: Entry[]
+  renderBook: (entry: Entry) => ReactNode
+  /** null이면 이번 달 */
+  onOpenMonth: (month: Month | null) => void
 }
 
 export default function Bookshelf({ books, renderBook, onOpenMonth }: BookshelfProps) {
@@ -221,12 +226,13 @@ export default function Bookshelf({ books, renderBook, onOpenMonth }: BookshelfP
         // eslint-disable-next-line @next/next/no-img-element -- 달력 표지와 같은 주소를 그대로 쓴다
         <img src={book.coverUrl} alt="" draggable={false} referrerPolicy="no-referrer" />
       ) : null}
+      {book.status === 'ongoing' ? <i className={styles.bookmark} aria-hidden="true" /> : null}
     </>
   )
   const position = drag && new Map(drag.order.map((book, index) => [book.bookId, index]))
   const dragged = drag && shelf.find((book) => book.bookId === drag.bookId)
 
-  if (books.length === 0) return <p className={styles.empty}>완독한 책이 없어요.</p>
+  if (books.length === 0) return <p className={styles.empty}>책장에 꽂을 책이 없어요.</p>
 
   return (
     <div>
@@ -238,7 +244,8 @@ export default function Bookshelf({ books, renderBook, onOpenMonth }: BookshelfP
               type="button"
               className={spineClass(book, book.bookId === drag?.bookId ? styles.vacant : '')}
               style={spineStyle(book)}
-              title={book.title}
+              title={bookLabel(book)}
+              aria-label={bookLabel(book)}
               aria-haspopup="dialog"
               onPointerDown={(event) => startGesture(event, book.bookId)}
               onContextMenu={(event) => {
@@ -279,7 +286,10 @@ export default function Bookshelf({ books, renderBook, onOpenMonth }: BookshelfP
           <div className={styles.detail}>
             {renderBook(openBook)}
             <div className={styles.detailActions}>
-              <p>{openBook.end.replaceAll('-', '. ')} 완독</p>
+              <p>
+                {openBook.status === 'done' ? `${openBook.end.replaceAll('-', '. ')} 완독`
+                  : openBook.start ? `읽는 중 · ${openBook.start.replaceAll('-', '. ')} 시작` : '읽는 중'}
+              </p>
               <p aria-live="polite">{shelf.length}권 중 {openIndex + 1}번째 자리</p>
               <div className={styles.moveButtons}>
                 <button type="button" disabled={openIndex === 0} onClick={() => save(moveBook(shelf, openBook.bookId, openIndex - 1))}>
@@ -295,7 +305,7 @@ export default function Bookshelf({ books, renderBook, onOpenMonth }: BookshelfP
               >
                 {openBook.front ? '책등으로 꽂기' : '표지가 보이게 세우기'}
               </button>
-              <button type="button" onClick={() => onOpenMonth(monthOf(openBook.end))}>달력에서 보기</button>
+              <button type="button" onClick={() => onOpenMonth(openBook.status === 'done' ? monthOf(openBook.end) : null)}>달력에서 보기</button>
             </div>
           </div>
         </BookDialog>

@@ -1,11 +1,11 @@
 // 책장 보기의 순서와 책등 모양
 import { colorHash } from './colors'
-import type { DoneEntry } from './types'
+import type { Entry } from './types'
 
 /** 저장한 자리 하나. 책 ID는 노션 토큰을 바꾸면 달라지므로 제목도 함께 남긴다 */
 export type ShelfSlot = { id: string; title: string; front?: boolean }
 /** front면 책등 대신 앞표지가 보이게 세운다 */
-export type ShelfBook = DoneEntry & { front?: boolean }
+export type ShelfBook = Entry & { front?: boolean }
 
 export function toSlots(books: ShelfBook[]): ShelfSlot[] {
   return books.map(({ bookId, title, front }) => ({ id: bookId, title, ...(front ? { front } : {}) }))
@@ -25,9 +25,9 @@ export function parseSlots(json: string | null): ShelfSlot[] {
 }
 
 /** 저장한 순서대로 꽂고, 저장한 적 없는 책은 원래 순서대로 끝에 꽂는다 */
-export function arrangeShelf(books: DoneEntry[], slots: ShelfSlot[]): ShelfBook[] {
+export function arrangeShelf(books: Entry[], slots: ShelfSlot[]): ShelfBook[] {
   const rest = new Map(books.map((book) => [book.bookId, book]))
-  const take = (book: DoneEntry | undefined) => {
+  const take = (book: Entry | undefined) => {
     if (book) rest.delete(book.bookId)
     return book
   }

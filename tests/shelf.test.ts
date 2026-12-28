@@ -2,19 +2,31 @@ import { describe, expect, it } from 'vitest'
 import { DEMO_ENTRIES, DEMO_TODAY } from '@/lib/calendar/fixture'
 import { normalizeCalendar } from '@/lib/calendar/normalize'
 import { arrangeShelf, moveBook, parseSlots, pickSpineColor, spineInk, toSlots } from '@/lib/calendar/shelf'
-import type { DoneEntry } from '@/lib/calendar/types'
+import type { DoneEntry, Entry } from '@/lib/calendar/types'
 
 const book = (bookId: string, title = bookId): DoneEntry => ({
   id: `done:${bookId}`, bookId, title, coverUrl: null, pageUrl: null, status: 'done', start: null, end: '2026-01-01',
 })
-const ids = (books: DoneEntry[]) => books.map(({ bookId }) => bookId)
+const ids = (books: Entry[]) => books.map(({ bookId }) => bookId)
 
 describe('책장', () => {
   it('다시 읽은 책은 마지막 완독 회차로 한 번만 꽂고, 보고 있는 달과 무관하다', () => {
     const { shelfBooks } = normalizeCalendar(DEMO_ENTRIES, DEMO_TODAY, '2020-01').response
     expect(shelfBooks.map(({ bookId, end }) => [bookId, end])).toEqual([
-      ['b', '2026-09-04'], ['c', '2026-09-10'], ['d', '2026-09-10'], ['a', '2026-09-14'],
+      ['b', '2026-09-04'], ['c', '2026-09-10'], ['d', '2026-09-10'], ['a', '2026-09-14'], ['e', null], ['f', null],
     ])
+  })
+
+  it('다시 읽는 중인 책은 읽는 중으로 한 번만 꽂고, 완독하면 꾸민 자리를 지킨다', () => {
+    const reading: Entry = { ...book('a'), id: 'ongoing:a', status: 'ongoing', start: '2026-02-01', end: null }
+    const shelfOf = (entries: Entry[]) =>
+      normalizeCalendar(entries, '2026-03-01', '2026-03', { independentSessions: true }).response.shelfBooks
+    const before = shelfOf([book('a'), book('b'), reading])
+    expect(before.map(({ bookId, status }) => [bookId, status])).toEqual([['b', 'done'], ['a', 'ongoing']])
+
+    const slots = toSlots(moveBook(before, 'a', 0))
+    const after = shelfOf([book('a'), book('b'), { ...reading, status: 'done', end: '2026-02-20' }])
+    expect(arrangeShelf(after, slots).map(({ bookId, status }) => [bookId, status])).toEqual([['a', 'done'], ['b', 'done']])
   })
 
   it('저장한 순서를 따르고, 새 책은 끝에 꽂고, 없어진 책은 뺀다', () => {

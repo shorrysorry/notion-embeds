@@ -15,7 +15,7 @@ import {
 } from '@/lib/calendar/layout'
 import { normalizeCalendar } from '@/lib/calendar/normalize'
 import { sortByCompletion } from '@/lib/calendar/order'
-import type { CalendarResponse, DoneEntry, Entry, LocalDate, Month } from '@/lib/calendar/types'
+import type { CalendarResponse, Entry, LocalDate, Month } from '@/lib/calendar/types'
 import styles from './reading-calendar.module.css'
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토']
@@ -321,23 +321,24 @@ export default function ReadingCalendar() {
   const refreshing = pendingMonth === calendar.month
   const fetchedTime = calendar.fetchedAt ? Date.parse(calendar.fetchedAt) : NaN
 
-  const isBroken = (entry: DoneEntry) => !entry.coverUrl || brokenCovers.has(entry.id)
-  const coverClass = (entry: DoneEntry) => (isBroken(entry) ? `${styles.cover} ${styles.coverText}` : styles.cover)
-  const renderCover = (entry: DoneEntry) => isBroken(entry) ? (
-    <span>{entry.title}<span className={styles.screenReaderOnly}> · 완독</span></span>
+  const isBroken = (entry: Entry) => !entry.coverUrl || brokenCovers.has(entry.id)
+  const coverClass = (entry: Entry) => (isBroken(entry) ? `${styles.cover} ${styles.coverText}` : styles.cover)
+  const statusLabel = (entry: Entry) => (entry.status === 'done' ? '완독' : '읽는 중')
+  const renderCover = (entry: Entry) => isBroken(entry) ? (
+    <span>{entry.title}<span className={styles.screenReaderOnly}> · {statusLabel(entry)}</span></span>
   ) : (
     // eslint-disable-next-line @next/next/no-img-element -- 노션 파일 URL은 1시간 뒤 만료되어 최적화 프록시를 거치지 않는다
     <img
       src={entry.coverUrl ?? undefined}
-      alt={`${entry.title} · 완독`}
+      alt={`${entry.title} · ${statusLabel(entry)}`}
       referrerPolicy="no-referrer"
       onError={() => setBrokenCovers((prev) => new Set(prev).add(entry.id))}
     />
   )
-  const renderFace = (entry: DoneEntry) => (
+  const renderFace = (entry: Entry) => (
     <>
       {renderCover(entry)}
-      {entry.readNumber ? <small className={styles.rereadBadge}>{entry.readNumber}번째</small> : null}
+      {entry.status === 'done' && entry.readNumber ? <small className={styles.rereadBadge}>{entry.readNumber}번째</small> : null}
     </>
   )
   const loadingOverlay = (

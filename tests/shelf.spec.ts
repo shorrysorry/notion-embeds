@@ -1,14 +1,15 @@
 import { expect, test, type Page } from '@playwright/test'
 
-// 책장 보기. 데모 데이터의 완독 순서는 바다의 기록, 오래된 지도, 저녁의 이름, 가을 편지다.
-const DEFAULT = ['바다의 기록', '오래된 지도', '저녁의 이름', '가을 편지']
+// 책장 보기. 데모 데이터의 완독 순서는 바다의 기록, 오래된 지도, 저녁의 이름, 가을 편지이고, 읽는 중인 책이 뒤에 온다.
+const READING = ['작은 창문', '낮은 목소리']
+const DEFAULT = ['바다의 기록', '오래된 지도', '저녁의 이름', '가을 편지', ...READING]
 
 const spine = (page: Page, name: string) => page.getByRole('list', { name: '책장' }).getByRole('button', { name })
 const titles = (page: Page) => page.getByRole('list', { name: '책장' }).getByRole('button')
 
 async function openShelf(page: Page) {
   await page.goto('/widget?view=shelf')
-  await expect(page.getByRole('heading', { level: 2, name: '책장 · 4권' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 2, name: '책장 · 6권' })).toBeVisible()
 }
 
 async function centerOf(page: Page, name: string) {
@@ -39,7 +40,7 @@ test('책을 끌어 옮기면 새로고침해도 순서가 유지되고 되돌�
   await openShelf(page)
   await dragBefore(page, '가을 편지', '바다의 기록')
   await page.mouse.up()
-  const moved = ['가을 편지', '바다의 기록', '오래된 지도', '저녁의 이름']
+  const moved = ['가을 편지', '바다의 기록', '오래된 지도', '저녁의 이름', ...READING]
   await expect(titles(page)).toHaveText(moved)
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await page.reload()
@@ -66,9 +67,9 @@ test('키보드만으로 책을 열어 옮기고 달력으로 간다', async ({ 
   const dialog = page.getByRole('dialog', { name: '바다의 기록' })
   await expect(dialog.getByRole('button', { name: '왼쪽으로' })).toBeDisabled()
   await dialog.getByRole('button', { name: '오른쪽으로' }).press('Enter')
-  await expect(dialog).toContainText('4권 중 2번째 자리')
+  await expect(dialog).toContainText('6권 중 2번째 자리')
   await page.keyboard.press('Escape')
-  await expect(titles(page)).toHaveText(['오래된 지도', '바다의 기록', '저녁의 이름', '가을 편지'])
+  await expect(titles(page)).toHaveText(['오래된 지도', '바다의 기록', '저녁의 이름', '가을 편지', ...READING])
   await expect(spine(page, '바다의 기록')).toBeFocused()
 
   await spine(page, '바다의 기록').press('Enter')
@@ -105,6 +106,23 @@ test('고른 책만 표지가 보이게 세우고, 옮기거나 새로고침해�
   expect(await page.evaluate(() => localStorage.getItem('reading-calendar-shelf'))).toBeNull()
 })
 
+test('읽는 중인 책은 책갈피를 꽂아 끝에 두고, 옮길 수 있고, 이번 달 달력으로 이어진다', async ({ page }) => {
+  await openShelf(page)
+  await expect(page.getByRole('button', { name: '읽는 중' })).toHaveCount(2)
+  await dragBefore(page, '작은 창문 · 읽는 중', '바다의 기록')
+  await page.mouse.up()
+  await page.reload()
+  await expect(titles(page).first()).toHaveText('작은 창문')
+
+  await spine(page, '낮은 목소리').click()
+  await expect(page.getByRole('dialog')).toContainText('읽는 중')
+  await page.keyboard.press('Escape')
+  await spine(page, '작은 창문').click()
+  await expect(page.getByRole('dialog')).toContainText('읽는 중 · 2026. 09. 15 시작')
+  await page.getByRole('button', { name: '달력에서 보기' }).click()
+  await expect(page.getByRole('heading', { level: 2, name: '2026년 9월' })).toBeVisible()
+})
+
 test('저장소가 막혀 있으면 옮기되 저장할 수 없다고 알린다', async ({ page }) => {
   await page.addInitScript(() => {
     Storage.prototype.setItem = () => {
@@ -122,7 +140,7 @@ test.describe('터치', () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 320, height: 300 } })
 
   for (const [name, hold, order] of [
-    ['길게 누른 뒤 끌면 스크롤 없이 책을 옮긴다', 450, ['가을 편지', '바다의 기록', '오래된 지도', '저녁의 이름']],
+    ['길게 누른 뒤 끌면 스크롤 없이 책을 옮긴다', 450, ['가을 편지', '바다의 기록', '오래된 지도', '저녁의 이름', ...READING]],
     ['바로 밀면 스크롤하고 책은 그대로 둔다', 0, DEFAULT],
   ] as const) {
     test(name, async ({ page }) => {
