@@ -51,7 +51,7 @@ test('데이터를 가져온 시각을 한국 시간으로 표시한다', async 
   const fetchedAt = '2026-12-11T16:45:00.000Z'
   await page.route(isCalendarApi('2026-09'), (route) =>
     route.fulfill({
-      json: { month: '2026-09', today: '2026-09-18', entries: [], undatedOngoing: [], yearBooks: [], fetchedAt },
+      json: { month: '2026-09', today: '2026-09-18', entries: [], undatedOngoing: [], yearBooks: [], shelfBooks: [], fetchedAt },
     }),
   )
   await openMonth(page, '2026-09')
@@ -67,7 +67,7 @@ test('데이터가 이틀 넘게 갱신되지 않았을 때만 멈췄다고 알�
   await page.route(isCalendarApi('2026-09'), (route) =>
     route.fulfill({
       json: {
-        month: '2026-09', today: '2026-09-18', entries: [], undatedOngoing: [], yearBooks: [],
+        month: '2026-09', today: '2026-09-18', entries: [], undatedOngoing: [], yearBooks: [], shelfBooks: [],
         fetchedAt: new Date(Date.now() - hours * 3_600_000).toISOString(),
       },
     }),
@@ -267,7 +267,7 @@ test.describe('열어 둔 위젯의 자동 갱신', () => {
     today: `${month}-18`,
     entries: [{ id: 'done:1:a', bookId: 'a', title, coverUrl: null, pageUrl: null, status: 'done', start: null, end: `${month}-10` }],
     undatedOngoing: [],
-    yearBooks: [],
+    yearBooks: [], shelfBooks: [],
   })
 
   test('30분이 지나면 보던 달을 다시 읽고, 실패하면 화면을 유지한 채 다음에 다시 시도한다', async ({ page }) => {

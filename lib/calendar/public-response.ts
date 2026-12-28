@@ -19,6 +19,7 @@ export function publicCalendarResponse(response: CalendarResponse, scope: Public
       ...entry, status: 'ongoing', start: null, end: null,
     })),
     yearBooks: publicCalendarEntries(response.yearBooks, scope).filter((entry) => entry.status === 'done'),
+    shelfBooks: publicCalendarEntries(response.shelfBooks, scope).filter((entry) => entry.status === 'done'),
   }
 }
 

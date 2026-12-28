@@ -1,0 +1,192 @@
+.shelf {
+  --row: 176px;
+  --plank: 10px;
+  --gap: 14px;
+  --wood: #d9c3a5;
+  --wood-edge: #b99b74;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  row-gap: calc(var(--plank) + var(--gap));
+  column-gap: 2px;
+  padding: 0 10px calc(var(--plank) + var(--gap));
+  /* 책 한 줄마다 아래에 선반 한 장 */
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent 0 var(--row),
+    var(--wood) var(--row) calc(var(--row) + var(--plank) - 3px),
+    var(--wood-edge) calc(var(--row) + var(--plank) - 3px) calc(var(--row) + var(--plank)),
+    transparent calc(var(--row) + var(--plank)) calc(var(--row) + var(--plank) + var(--gap))
+  );
+}
+
+:global(:root[data-theme='dark']) .shelf {
+  --wood: #5b4732;
+  --wood-edge: #3f3122;
+}
+
+@media (prefers-color-scheme: dark) {
+  :global(:root:not([data-theme])) .shelf {
+    --wood: #5b4732;
+    --wood-edge: #3f3122;
+  }
+}
+
+.shelf li {
+  display: flex;
+  align-items: flex-end;
+  height: var(--row);
+}
+
+.spine {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px 0;
+  border: 0;
+  border-radius: 3px 3px 1px 1px;
+  outline-offset: 2px;
+  box-shadow: inset 0 0 0 1px var(--cover-edge), inset 5px 0 6px -4px rgb(255 255 255 / 45%), inset -6px 0 7px -4px rgb(0 0 0 / 35%);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* 책등 위아래의 띠 */
+.spine::before,
+.spine::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  height: 3px;
+  border-block: 1px solid currentcolor;
+  opacity: 0.45;
+}
+
+.spine::before {
+  top: 8px;
+}
+
+.spine::after {
+  bottom: 8px;
+}
+
+.spine > span {
+  max-height: 100%;
+  overflow: hidden;
+  writing-mode: vertical-rl;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* 앞표지가 보이게 세운 책 */
+.front {
+  padding: 8px;
+  overflow: hidden;
+  border-radius: 2px;
+}
+
+.front::before,
+.front::after {
+  content: none;
+}
+
+.front > span {
+  writing-mode: horizontal-tb;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.front img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  outline: 1px solid var(--cover-edge);
+  outline-offset: -1px;
+}
+
+.vacant {
+  opacity: 0.2;
+}
+
+.lifted {
+  position: fixed;
+  z-index: 10;
+  box-shadow: 0 10px 20px rgb(0 0 0 / 35%), inset 0 0 0 1px var(--cover-edge);
+  cursor: grabbing;
+  pointer-events: none;
+  transform: rotate(3deg);
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .shelf .spine {
+    transition: transform 120ms ease-out;
+  }
+
+  .shelf .spine:hover {
+    transform: translateY(-6px);
+  }
+}
+
+.help {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.help button,
+.detailActions button {
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--foreground);
+  cursor: pointer;
+}
+
+.detailActions button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.empty {
+  padding: 24px 0;
+  color: var(--muted);
+  text-align: center;
+}
+
+.detail {
+  display: grid;
+  grid-template-columns: minmax(80px, 120px) 1fr;
+  gap: 16px;
+  font-size: 0.8rem;
+}
+
+.detail > :first-child {
+  width: 100%;
+}
+
+.detailActions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.moveButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}

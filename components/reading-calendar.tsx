@@ -2,7 +2,9 @@
 
 // 월간 독서 달력 (docs/plan.md §7, §8)
 import { useSearchParams } from 'next/navigation'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import BookDialog from './book-dialog'
+import Bookshelf from './bookshelf'
 import { PALETTE } from '@/lib/calendar/colors'
 import { addMonths, MAX_MONTH, MIN_MONTH, monthOf, parseMonth, todayInSeoul } from '@/lib/calendar/date'
 import { renderMonthImage, renderYearImage, type ImageFormat } from '@/lib/calendar/image'
@@ -29,7 +31,13 @@ const IMAGE_BUTTONS: { format: ImageFormat; label: string; icon: string }[] = [
   { format: 'story', label: '인스타그램 스토리용 이미지 저장 (9:16)', icon: 'M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2m4 5v9m-3-3 3 3 3-3' },
 ]
 
-type View = 'month' | 'year'
+type View = 'month' | 'year' | 'shelf'
+
+const VIEW_LABELS: Record<View, string> = { month: '월별', year: '연도별', shelf: '책장' }
+
+function parseView(value: string | null): View {
+  return value === 'year' || value === 'shelf' ? value : 'month'
+}
 
 type LoadError = { month: Month | null }
 
@@ -130,45 +138,13 @@ function ThemeToggle() {
   )
 }
 
-/** 하루에 여러 권을 완독한 날의 책을 모두 펼쳐 보여 준다. Escape와 포커스 복귀는 dialog가 처리한다. */
-function DayBooksDialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
-  const ref = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
-    const dialog = ref.current
-    dialog?.showModal()
-    return () => dialog?.close()
-  }, [])
-  return (
-    <dialog
-      ref={ref}
-      className={styles.dialog}
-      aria-labelledby="day-books-title"
-      onClose={onClose}
-      onClick={(event) => {
-        // 안쪽 내용이 dialog를 꽉 채우므로 대상이 dialog면 바깥을 누른 것이다
-        if (event.target === event.currentTarget) event.currentTarget.close()
-      }}
-    >
-      <div className={styles.dialogBody}>
-        <div className={styles.dialogHeader}>
-          <h3 id="day-books-title">{title}</h3>
-          <button type="button" className={styles.navButton} aria-label="닫기" onClick={() => ref.current?.close()}>
-            ✕
-          </button>
-        </div>
-        {children}
-      </div>
-    </dialog>
-  )
-}
-
 export default function ReadingCalendar() {
   const searchParams = useSearchParams()
   const monthParam = searchParams.get('month')
   const initialMonth = monthParam === null ? null : parseMonth(monthParam)
   const invalidParam = monthParam !== null && initialMonth === null
 
-  const [view, setView] = useState<View>(searchParams.get('view') === 'year' ? 'year' : 'month')
+  const [view, setView] = useState<View>(parseView(searchParams.get('view')))
   const [calendar, setCalendar] = useState<CalendarResponse | null>(null)
   const [updatesStopped, setUpdatesStopped] = useState(false)
   const [pendingMonth, setPendingMonth] = useState<Month | 'initial' | null>(invalidParam ? null : 'initial')
@@ -264,8 +240,8 @@ export default function ReadingCalendar() {
   const changeView = (next: View) => {
     setView(next)
     const url = new URL(window.location.href)
-    if (next === 'year') url.searchParams.set('view', 'year')
-    else url.searchParams.delete('view')
+    if (next === 'month') url.searchParams.delete('view')
+    else url.searchParams.set('view', next)
     window.history.replaceState(window.history.state, '', url)
   }
 
@@ -337,6 +313,7 @@ export default function ReadingCalendar() {
   const baseMonth = pendingMonth && pendingMonth !== 'initial' ? pendingMonth : calendar.month
   const thisMonth = monthOf(calendar.today)
   const isYear = view === 'year'
+  const isShelf = view === 'shelf'
   const periodLabel = isYear ? yearLabel : monthLabel
   const step = isYear ? 12 : 1
   const previous = addMonths(baseMonth, -step)
@@ -376,28 +353,35 @@ export default function ReadingCalendar() {
         <div className={styles.headerStart}>
           <ThemeToggle />
           <h2 className={styles.title}>
-            {isYear ? `${yearLabel(calendar.month)} · ${yearBooks.length}권` : monthLabel(calendar.month)}
+            {isShelf ? `책장 · ${calendar.shelfBooks.length}권`
+              : isYear ? `${yearLabel(calendar.month)} · ${yearBooks.length}권` : monthLabel(calendar.month)}
           </h2>
-          <button type="button" className={styles.navButton} onClick={() => changeView(isYear ? 'month' : 'year')}>
-            {isYear ? '월별' : '연도별'}
-          </button>
+          {(['month', 'year', 'shelf'] as const).filter((item) => item !== view).map((item) => (
+            <button key={item} type="button" className={styles.navButton} onClick={() => changeView(item)}>
+              {VIEW_LABELS[item]}
+            </button>
+          ))}
         </div>
         <div className={styles.headerEnd}>
-          <nav className={styles.nav} aria-label={isYear ? '연도 이동' : '월 이동'}>
-            <button type="button" className={styles.navButton} aria-label={isYear ? '이전 해' : '이전 달'} disabled={previous < MIN_MONTH} onClick={() => go(previous)}>
-              ‹
-            </button>
-            <button type="button" className={styles.navButton} onClick={() => go(thisMonth)} disabled={periodLabel(baseMonth) === periodLabel(thisMonth)}>
-              {isYear ? '올해' : '이번 달'}
-            </button>
-            <button type="button" className={styles.navButton} aria-label={isYear ? '다음 해' : '다음 달'} disabled={next > MAX_MONTH} onClick={() => go(next)}>
-              ›
-            </button>
+          <nav className={styles.nav} aria-label={isShelf ? '책장' : isYear ? '연도 이동' : '월 이동'}>
+            {isShelf ? null : (
+              <>
+                <button type="button" className={styles.navButton} aria-label={isYear ? '이전 해' : '이전 달'} disabled={previous < MIN_MONTH} onClick={() => go(previous)}>
+                  ‹
+                </button>
+                <button type="button" className={styles.navButton} onClick={() => go(thisMonth)} disabled={periodLabel(baseMonth) === periodLabel(thisMonth)}>
+                  {isYear ? '올해' : '이번 달'}
+                </button>
+                <button type="button" className={styles.navButton} aria-label={isYear ? '다음 해' : '다음 달'} disabled={next > MAX_MONTH} onClick={() => go(next)}>
+                  ›
+                </button>
+              </>
+            )}
             <button type="button" className={`${styles.navButton} ${styles.refreshButton}`} aria-label="새로고침" aria-busy={refreshing} onClick={() => go(calendar.month)}>
               {refreshing ? '…' : '↻'}
             </button>
           </nav>
-          {IMAGE_BUTTONS.map(({ format, label, icon }) => (
+          {isShelf ? null : IMAGE_BUTTONS.map(({ format, label, icon }) => (
             <button
               key={format}
               type="button"
@@ -416,7 +400,16 @@ export default function ReadingCalendar() {
         </div>
       </header>
 
-      {isYear ? (
+      {isShelf ? (
+        <Bookshelf
+          books={calendar.shelfBooks}
+          renderBook={(entry) => <div className={coverClass(entry)}>{renderFace(entry)}</div>}
+          onOpenMonth={(month) => {
+            changeView('month')
+            go(month)
+          }}
+        />
+      ) : isYear ? (
         <div className={styles.year}>
           {loadingOverlay}
           {yearBooks.length > 0 ? (
@@ -540,7 +533,7 @@ export default function ReadingCalendar() {
       )}
 
       {openDate && openBooks ? (
-        <DayBooksDialog title={`${dayLabel(openDate)} 완독 · ${openBooks.length}권`} onClose={() => setOpenDate(null)}>
+        <BookDialog title={`${dayLabel(openDate)} 완독 · ${openBooks.length}권`} onClose={() => setOpenDate(null)}>
           <ul className={styles.dialogBooks} role="list">
             {openBooks.map((entry) => (
               <li key={entry.id}>
@@ -549,10 +542,10 @@ export default function ReadingCalendar() {
               </li>
             ))}
           </ul>
-        </DayBooksDialog>
+        </BookDialog>
       ) : null}
 
-      {!isYear && calendar.undatedOngoing.length > 0 ? (
+      {view === 'month' && calendar.undatedOngoing.length > 0 ? (
         <section className={styles.undated} aria-label="시작일 미기록">
           <h3 className={styles.undatedTitle}>시작일 미기록</h3>
           <ul className={styles.undatedList} role="list">

@@ -117,6 +117,8 @@ export function normalizeCalendar(
 
   const year = month.slice(0, 4)
   const yearBooks = numberedDone.filter((entry) => entry.end.slice(0, 4) === year)
+  const shelfBooks = numberedDone.filter((entry, index) =>
+    !numberedDone.some((other, otherIndex) => otherIndex > index && other.bookId === entry.bookId))
 
-  return { response: { month, today, entries, undatedOngoing, yearBooks }, stats }
+  return { response: { month, today, entries, undatedOngoing, yearBooks, shelfBooks }, stats }
 }

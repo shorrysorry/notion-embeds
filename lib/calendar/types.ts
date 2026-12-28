@@ -39,6 +39,8 @@ export type CalendarResponse = {
   undatedOngoing: UndatedOngoingEntry[]
   /** 선택 월이 속한 해에 완독한 모든 회차 */
   yearBooks: DoneEntry[]
+  /** 완독한 모든 책. 책마다 마지막 완독 회차 하나씩, 완독일 순 */
+  shelfBooks: DoneEntry[]
 }
 
 export type ErrorResponse = {
