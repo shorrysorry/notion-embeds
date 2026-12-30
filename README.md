@@ -78,7 +78,7 @@ GitHub Pages 갱신 방식과 Notion 연동 검수 기준은 [구현 명세](doc
 
 ## 하루 루틴 정원
 
-하루에 한 일을 정원으로 보여 주는 보기 전용 위젯입니다. 로컬에서는 예시 데이터(`public/garden-sample.json`, 2026-10~2027-06)로 동작합니다.
+하루에 한 일을 정원으로 보여 주는 보기 전용 위젯입니다. 남은 작업은 [이어서 할 일](docs/garden-next-steps.md)에 있습니다. 로컬에서는 예시 데이터(`public/garden-sample.json`, 2026-10~2027-06)로 동작합니다.
 
 - 오늘의 정원: `/garden/`. 특정 날짜는 `/garden/?date=2026-12-03`
 - 한 달 정원: `/garden/?view=month`. 특정 달은 `&month=2026-11`
