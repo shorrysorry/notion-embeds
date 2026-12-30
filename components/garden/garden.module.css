@@ -90,29 +90,32 @@ body:has(.root) {
   word-break: keep-all;
 }
 
-/* 좁은 폭에서는 도화지를 세로로 늘리고 그림을 키운다. 자리는 그대로다. */
+/* 좁은 폭에서는 식물만 조금 키우고, 키운 만큼 위쪽을 비워 둔다. 땅의 비율과 식물의 자리는 그대로다. */
 .scene {
-  --zoom: 1.24;
-  --pull: 0.94;
+  --zoom: 1.14;
   position: relative;
-  aspect-ratio: 1350 / 960;
+  aspect-ratio: 1350 / 740;
   user-select: none;
 }
 
-.ground {
+/* 땅을 기준으로 자리를 잡는 도화지 */
+.stage {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+  inset-block-end: 0;
+  inset-inline: 0;
 }
 
 .layer {
   position: absolute;
   inset-block-end: var(--bottom);
-  inset-inline-start: calc(50% + (var(--x) - 50%) * var(--pull));
+  inset-inline-start: var(--x);
   width: calc(var(--width) * var(--zoom));
   transform: translateX(-50%);
   pointer-events: none;
+}
+
+.backdrop {
+  --zoom: 1;
 }
 
 .layer img {
@@ -266,9 +269,8 @@ body:has(.root) {
 }
 
 .tileScene {
-  --zoom: 1.6;
-  --pull: 0.82;
-  aspect-ratio: 1;
+  --zoom: 1.35;
+  aspect-ratio: 1.3;
   overflow: hidden;
   border-radius: 8px;
   background: #f4f3e6;
@@ -285,7 +287,7 @@ body:has(.root) {
 
 .futureTile {
   display: block;
-  aspect-ratio: 1;
+  aspect-ratio: 1.3;
   border-radius: 8px;
   background: #f7f4ea;
 }
@@ -380,19 +382,17 @@ body:has(.root) {
 
   .scene {
     --zoom: 1;
-    --pull: 1;
     aspect-ratio: 1350 / 690;
   }
 
   .tileScene {
-    --zoom: 1.45;
-    --pull: 0.86;
-    aspect-ratio: 1.15;
+    --zoom: 1.25;
+    aspect-ratio: 1.4;
     border-radius: 12px;
   }
 
   .futureTile {
-    aspect-ratio: 1.15;
+    aspect-ratio: 1.4;
     border-radius: 12px;
   }
 

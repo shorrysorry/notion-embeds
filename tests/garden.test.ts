@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { describe, expect, test } from 'vitest'
 import { isLocalDate, todayInSeoul } from '@/lib/calendar/date'
-import { BUTTERFLIES, GROUND, PLANTS, RAINBOW } from '@/lib/garden/art'
+import { BUTTERFLIES, GROUND, PLANTS, RAINBOW, SKY } from '@/lib/garden/art'
 import { ACTIVITIES, completedOf, FULL_GROWTH, growthScale, indexDays, monthCells, moodOf, newlyGrown, sizeOn } from '@/lib/garden/garden'
 import type { GardenData, GardenDay } from '@/lib/garden/types'
 
@@ -87,7 +87,7 @@ test('하루 문장은 오늘과 지난날을 구분하고 레퍼런스의 문�
 
 test('활동 10개에 그림이 하나씩 있고 파일이 모두 있다', () => {
   expect(PLANTS.map(({ id }) => id).sort()).toEqual([...ALL].sort())
-  const files = [GROUND, RAINBOW.src, ...BUTTERFLIES.map(({ src }) => src), ...PLANTS.flatMap(({ src }) => src)]
+  const files = [SKY.src, GROUND.src, RAINBOW.src, ...BUTTERFLIES.map(({ src }) => src), ...PLANTS.flatMap(({ src }) => src)]
   for (const file of files) expect(existsSync(`public${file}`), file).toBe(true)
 })
 

@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react'
 import { toDayNumber } from '@/lib/calendar/date'
 import type { LocalDate } from '@/lib/calendar/types'
-import { BUTTERFLIES, GROUND, PLANTS, RAINBOW, STAGE, type Placement } from '@/lib/garden/art'
+import { BUTTERFLIES, GROUND, PLANTS, RAINBOW, SKY, STAGE, type Placement } from '@/lib/garden/art'
 import { sizeOn } from '@/lib/garden/garden'
 import { siteUrl } from '@/lib/garden/source'
 import type { ActivityId, GardenDay } from '@/lib/garden/types'
@@ -44,31 +44,37 @@ export default function GardenScene({
 }) {
   return (
     <div className={`${styles.scene} ${onOpen ? '' : styles.tileScene}`}>
-      {done.length >= RAINBOW.min && (
-        <span className={styles.layer} style={place(RAINBOW)} data-art="rainbow">
-          <Art src={RAINBOW.src} />
-        </span>
-      )}
-      <Art src={GROUND} className={styles.ground} />
-      {PLANTS.filter(({ id }) => done.includes(id)).map((plant) => {
-        const { id, src } = plant
-        const image = <Art src={src[toDayNumber(date) % src.length]} className={fresh.includes(id) ? styles.growing : undefined} />
-        const props = { style: place(plant, sizeOn(id, date, days)), 'data-art': id }
-        return onOpen && isOpenable(id) ? (
-          <button key={id} type="button" className={`${styles.layer} ${styles.openable}`} aria-label={OPEN_LABELS[id]} onClick={() => onOpen(id)} {...props}>
-            {image}
-          </button>
-        ) : (
-          <span key={id} className={styles.layer} {...props}>
-            {image}
+      <div className={styles.stage} style={{ aspectRatio: `${STAGE.width} / ${STAGE.height}` }}>
+        {done.length >= RAINBOW.min && (
+          <span className={styles.layer} style={place(RAINBOW)} data-art="rainbow">
+            <Art src={RAINBOW.src} />
           </span>
-        )
-      })}
-      {BUTTERFLIES.filter(({ min }) => done.length >= min).map((butterfly) => (
-        <span key={butterfly.x} className={`${styles.layer} ${butterfly.flip ? styles.flip : ''}`} style={place(butterfly)} data-art="butterfly">
-          <Art src={butterfly.src} className={onOpen ? styles.flying : undefined} />
-        </span>
-      ))}
+        )}
+        {[SKY, GROUND].map((layer) => (
+          <span key={layer.src} className={`${styles.layer} ${styles.backdrop}`} style={place(layer)}>
+            <Art src={layer.src} />
+          </span>
+        ))}
+        {PLANTS.filter(({ id }) => done.includes(id)).map((plant) => {
+          const { id, src } = plant
+          const image = <Art src={src[toDayNumber(date) % src.length]} className={fresh.includes(id) ? styles.growing : undefined} />
+          const props = { style: place(plant, sizeOn(id, date, days)), 'data-art': id }
+          return onOpen && isOpenable(id) ? (
+            <button key={id} type="button" className={`${styles.layer} ${styles.openable}`} aria-label={OPEN_LABELS[id]} onClick={() => onOpen(id)} {...props}>
+              {image}
+            </button>
+          ) : (
+            <span key={id} className={styles.layer} {...props}>
+              {image}
+            </span>
+          )
+        })}
+        {BUTTERFLIES.filter(({ min }) => done.length >= min).map((butterfly) => (
+          <span key={butterfly.x} className={`${styles.layer} ${butterfly.flip ? styles.flip : ''}`} style={place(butterfly)} data-art="butterfly">
+            <Art src={butterfly.src} className={onOpen ? styles.flying : undefined} />
+          </span>
+        ))}
+      </div>
     </div>
   )
 }
