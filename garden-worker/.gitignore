@@ -1,0 +1,5 @@
+# 노션 토큰이 들어 있는 비밀 파일
+.dev.vars*
+!.dev.vars.example
+.wrangler/
+node_modules/

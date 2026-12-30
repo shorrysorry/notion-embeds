@@ -13,7 +13,7 @@ import styles from './garden.module.css'
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토']
 const SEEN_KEY = 'routine-garden-seen'
 /** 열어 둔 위젯의 데이터가 이보다 오래되면 다시 읽는다 */
-const STALE_MS = 10 * 60_000
+const STALE_MS = 5 * 60_000
 
 type Loaded = { data: GardenData; today: LocalDate; fresh: ActivityId[] }
 type Days = ReadonlyMap<LocalDate, GardenDay>
@@ -242,7 +242,7 @@ export default function GardenWidget() {
 
   const followsToday = !isMonth && picked === null
 
-  // 처음 읽기에 실패하면 알리고, 자동으로 다시 읽다가 실패하면 보던 정원을 그대로 둔다
+  // 처음 읽기에 실패하면 다시 시도하게 하고, 자동으로 읽다가 실패하면 보던 정원을 두고 아래에 알린다
   const request = useCallback(() => {
     requestedAtRef.current = Date.now()
     abortRef.current?.abort()
@@ -355,6 +355,11 @@ export default function GardenWidget() {
     <div className={styles.root}>
       <div className={styles.card}>
         {content}
+        {loaded && failed && (
+          <p className={styles.notice} role="status">
+            새 기록을 불러오지 못해 이전 정원을 보여 주고 있어요.
+          </p>
+        )}
         {loaded?.data.sample && <p className={styles.sample}>예시 데이터</p>}
       </div>
     </div>

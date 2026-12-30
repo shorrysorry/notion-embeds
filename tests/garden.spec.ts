@@ -128,3 +128,21 @@ test('열어 둔 위젯은 한국 자정이 지나면 새날의 정원으로 넘
   await expect(page.getByText('2026.12.31')).toBeVisible()
   await expect(page.getByText('3 / 10')).toBeVisible()
 })
+
+test('열어 둔 동안 다시 읽지 못하면 보던 정원을 두고 알리며, 예시 데이터로 바꾸지 않는다', async ({ page }) => {
+  let ok = true
+  await page.route(DATA, (route) => (ok
+    ? route.fulfill({ json: { days: [{ date: '2026-12-30', checks: ['sleep'], sentence: null, photo: null }] } })
+    : route.fulfill({ status: 503 })))
+  await page.goto('/garden')
+  await expect(page.getByText('1 / 10')).toBeVisible()
+  ok = false
+  await page.clock.runFor(6 * 60_000)
+  const notice = page.getByText('새 기록을 불러오지 못해')
+  await expect(notice).toBeVisible()
+  await expect(page.getByText('1 / 10')).toBeVisible()
+  await expect(page.getByText('예시 데이터')).toHaveCount(0)
+  ok = true
+  await page.clock.runFor(6 * 60_000)
+  await expect(notice).toHaveCount(0)
+})

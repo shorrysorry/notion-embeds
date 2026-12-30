@@ -1,0 +1,11 @@
+{
+  "name": "routine-garden-worker",
+  "private": true,
+  "scripts": {
+    "check": "node --env-file=.dev.vars --import tsx check.ts",
+    "dev": "wrangler dev --port 8787"
+  },
+  "devDependencies": {
+    "wrangler": "^4.177.0"
+  }
+}

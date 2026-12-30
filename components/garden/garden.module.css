@@ -181,6 +181,14 @@ body:has(.root) {
   font-size: 0.72rem;
 }
 
+.notice {
+  margin-top: 12px;
+  color: var(--soft-ink);
+  font-size: 0.8rem;
+  text-align: center;
+  word-break: keep-all;
+}
+
 .button {
   min-width: 34px;
   min-height: 34px;
