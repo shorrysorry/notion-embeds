@@ -50,6 +50,13 @@ test('팻말과 액자를 누르면 문장과 사진이 위젯 안에서 열린�
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByRole('heading')).toHaveText('12월 30일의 문장')
   await expect(dialog.locator('blockquote')).not.toBeEmpty()
+  // 개발 서버의 StrictMode처럼 닫자마자 다시 열어도, 늦게 온 close 이벤트가 창을 닫지 않는다
+  await dialog.evaluate(async (element: HTMLDialogElement) => {
+    element.close()
+    element.showModal()
+    await new Promise((resolve) => element.addEventListener('close', () => setTimeout(resolve, 100), { once: true }))
+  })
+  await expect(dialog).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
   await expect(sign).toBeFocused()

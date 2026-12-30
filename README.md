@@ -85,7 +85,7 @@ GitHub Pages 갱신 방식과 Notion 연동 검수 기준은 [구현 명세](doc
 - 그림 교체: 투명 PNG나 WebP를 `public/garden-art/`에 넣고 `lib/garden/art.ts`의 파일 이름과 자리를 고칩니다.
 - 실제 기록: 빌드할 때 `NEXT_PUBLIC_GARDEN_API_URL`에 서버의 `/garden` 주소를 넣습니다. 없으면 예시 데이터를 씁니다. 형식은 `lib/garden/types.ts`에 있습니다.
 - 서버: `garden-worker/`의 Cloudflare Worker가 노션 정원 DB를 읽습니다. 아직 배포하지 않았습니다. 노션 연결 방법은 [안내](docs/garden-notion-setup.md)에 있습니다.
-- 로컬에서 함께 실행: `garden-worker/`에서 `npm install`, `npm run dev`를 실행하고, 다른 터미널에서 `NEXT_PUBLIC_GARDEN_API_URL=http://127.0.0.1:8787/garden npm run dev`를 실행합니다.
+- 로컬에서 함께 실행: `garden-worker/`에서 `npm install`, `npm run dev`를 실행합니다. 다른 터미널에서 `NEXT_PUBLIC_GARDEN_API_URL=http://127.0.0.1:8787/garden npm run dev -- --hostname 127.0.0.1 --port 3100`을 실행하고 http://127.0.0.1:3100/garden/ 을 엽니다. 3000번 포트는 브라우저 테스트가 쓰므로 피합니다.
 
 ## 검사
 

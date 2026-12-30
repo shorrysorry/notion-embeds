@@ -71,7 +71,10 @@ function Dialog({ title, onClose, children }: { title: string; onClose: () => vo
       ref={ref}
       className={styles.dialog}
       aria-labelledby="garden-dialog-title"
-      onClose={onClose}
+      onClose={(event) => {
+        // close 이벤트는 늦게 온다. 그사이 다시 열렸으면 무시한다.
+        if (!event.currentTarget.open) onClose()
+      }}
       onClick={(event) => {
         // 안쪽 내용이 dialog를 꽉 채우므로 대상이 dialog면 바깥을 누른 것이다
         if (event.target === event.currentTarget) event.currentTarget.close()
