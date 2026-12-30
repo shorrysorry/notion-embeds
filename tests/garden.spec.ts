@@ -153,3 +153,21 @@ test('열어 둔 동안 다시 읽지 못하면 보던 정원을 두고 알리�
   await page.clock.runFor(6 * 60_000)
   await expect(notice).toHaveCount(0)
 })
+
+test('기록을 배포한 적이 없으면 연결되지 않았다고 알린다', async ({ page }) => {
+  await page.route(DATA, (route) => route.fulfill({ status: 404 }))
+  await page.goto('/garden')
+  await expect(page.getByText('아직 노션의 정원 기록과 연결되지 않았어요.')).toBeVisible()
+  await expect(page.getByText('예시 데이터')).toHaveCount(0)
+})
+
+test('배포한 데이터는 읽은 시각을 알리고, 유지한 데이터와 준비하지 못한 사진도 알린다', async ({ page }) => {
+  const data = { fetchedAt: '2026-12-29T16:45:00.000Z', stale: true, days: [{ date: '2026-12-30', checks: [], sentence: null, photo: { url: null, alt: '그날의 사진' } }] }
+  await page.route(DATA, (route) => route.fulfill({ json: data }))
+  await page.goto('/garden')
+  await expect(page.getByText('1 / 10')).toBeVisible()
+  await expect(page.getByText('데이터 갱신 2026. 12. 30. 01:45')).toBeVisible()
+  await expect(page.getByText('마지막으로 읽은 정원을 보여 주고 있어요.')).toBeVisible()
+  await page.getByRole('button', { name: /그날의 사진/ }).click()
+  await expect(page.getByRole('dialog').getByText('사진을 불러오지 못했어요.')).toBeVisible()
+})

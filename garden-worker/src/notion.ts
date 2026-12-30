@@ -182,6 +182,13 @@ export async function loadDays(env: GardenEnv): Promise<SourceDay[]> {
   }
 }
 
+/** 같은 파일이면 같은 값. 노션 주소의 서명은 매번 바뀌므로 뺀다. */
+export async function photoVersion({ url, hosted }: NonNullable<SourceDay['photo']>): Promise<string> {
+  const source = hosted ? url.split('?')[0] : url
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(source))
+  return [...new Uint8Array(digest).slice(0, 8)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
 /** 연결한 DB의 속성이 안내서와 다른 점. 같으면 빈 배열이다. */
 export async function findSchemaProblems(env: GardenEnv): Promise<string[]> {
   const source = await request(env, (id) => `/data_sources/${id}`, AbortSignal.timeout(TIMEOUT_MS))

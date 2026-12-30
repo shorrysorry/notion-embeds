@@ -32,7 +32,7 @@ export function completedOf(day: GardenDay | undefined): ActivityId[] {
   if (!day) return []
   return ACTIVITIES.map(({ id }) => id).filter((id) => {
     if (id === 'sentence') return Boolean(day.sentence?.trim())
-    if (id === 'photo') return Boolean(day.photo?.url)
+    if (id === 'photo') return day.photo !== null
     return day.checks.includes(id)
   })
 }

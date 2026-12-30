@@ -159,7 +159,7 @@ describe('GET /photo', () => {
 
   test('한 시간이 지나 노션 주소가 바뀌어도 같은 주소로 사진을 연다', async () => {
     respond(() => list([row({ date: '2026-12-30', photo: `${S3}?X-Amz-Signature=old` })]))
-    const url = (await garden()).days[0].photo!.url
+    const url = (await garden()).days[0].photo!.url!
     vi.advanceTimersByTime(3 * 60 * 60_000)
 
     respond(() => list([row({ date: '2026-12-30', photo: `${S3}?X-Amz-Signature=new` })]), image)
@@ -172,7 +172,7 @@ describe('GET /photo', () => {
 
   test('사진을 바꾸면 주소가 달라지고, 옛 주소는 오래 저장하지 않는다', async () => {
     respond(() => list([row({ date: '2026-12-30', photo: S3 })]))
-    const before = (await garden()).days[0].photo!.url
+    const before = (await garden()).days[0].photo!.url!
     vi.advanceTimersByTime(10_000)
     respond(() => list([row({ date: '2026-12-30', photo: 'https://files.example.com/other.jpg' })]), image)
     expect((await garden()).days[0].photo!.url).not.toBe(before)

@@ -1,6 +1,6 @@
 # 정원 DB를 읽기 전용으로 연결하기
 
-위젯 서버가 `하루 루틴 정원` DB를 읽을 수 있게 노션 연동을 만드는 절차입니다. DB가 먼저 만들어져 있어야 합니다.
+위젯이 `하루 루틴 정원` DB를 읽을 수 있게 노션 연동을 만드는 절차입니다. DB가 먼저 만들어져 있어야 합니다.
 
 한국어 메뉴 이름은 2026-12-30에 실제 화면에서 확인했습니다. 영어로만 적은 메뉴는 노션 공식 문서의 표기라 한국어 화면에서 다르게 보일 수 있습니다.
 
@@ -56,6 +56,19 @@ npm run check
 `필수 속성 12개의 이름과 종류가 모두 맞습니다.`가 나오면 끝입니다. 다른 점이 있으면 어느 속성이 어떻게 다른지 나옵니다.
 
 토큰이 노출된 것 같으면 **구성** 탭에서 새로 발급하고 비밀 파일을 고칩니다.
+
+## 6. 공개 위젯에 연결하기
+
+GitHub Actions가 노션을 읽을 수 있게 저장소의 비밀값 두 개를 등록합니다. 값은 `.dev.vars`에 넣은 것과 같습니다.
+
+1. <https://github.com/shorrysorry/notion-embeds/settings/secrets/actions>를 엽니다.
+2. **New repository secret**을 눌러 `GARDEN_NOTION_TOKEN`을 등록합니다.
+3. 같은 방법으로 `GARDEN_DATA_SOURCE_ID`를 등록합니다.
+4. <https://github.com/shorrysorry/notion-embeds/actions/workflows/pages.yml>에서 **Run workflow**를 누릅니다.
+
+실행이 끝나면 <https://shorrysorry.github.io/notion-embeds/garden/>에 기록이 나타납니다. 그 뒤로는 예약 실행 때마다 갱신됩니다. 바로 갱신하려면 4번을 다시 합니다.
+
+활동 기록, 문장, 사진은 주소를 아는 누구나 볼 수 있습니다. 노션에서 지운 기록과 사진은 다음에 노션을 정상으로 읽은 배포부터 사라집니다.
 
 ## 참고한 공식 문서
 

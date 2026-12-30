@@ -4,7 +4,7 @@
 // GET /photo/YYYY-MM-DD   그날의 사진. 열 때마다 새 노션 주소로 읽어 만료되지 않는다.
 import { todayInSeoul } from '../../lib/calendar/date'
 import type { GardenData } from '../../lib/garden/types'
-import { loadDays, NotionError, type GardenEnv, type SourceDay } from './notion'
+import { loadDays, NotionError, photoVersion, type GardenEnv, type SourceDay } from './notion'
 
 /** 새로고침하면 새 기록이 보이면서도 노션 요청이 몰리지 않을 만큼만 재사용한다 */
 const CACHE_MS = 10_000
@@ -29,13 +29,6 @@ async function readDays(env: GardenEnv): Promise<SourceDay[]> {
   }
   if (cached.result instanceof NotionError) throw cached.result
   return cached.result
-}
-
-/** 같은 파일이면 같은 값. 노션 주소의 서명은 매번 바뀌므로 뺀다. */
-async function photoVersion({ url, hosted }: NonNullable<SourceDay['photo']>): Promise<string> {
-  const source = hosted ? url.split('?')[0] : url
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(source))
-  return [...new Uint8Array(digest).slice(0, 8)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
 const HEADERS = { 'Access-Control-Allow-Origin': '*', 'X-Content-Type-Options': 'nosniff' }

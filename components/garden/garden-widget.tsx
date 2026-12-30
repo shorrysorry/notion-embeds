@@ -5,8 +5,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { addMonths, isLocalDate, monthOf, parseMonth, todayInSeoul } from '@/lib/calendar/date'
 import type { LocalDate, Month } from '@/lib/calendar/types'
 import { ACTIVITIES, completedOf, indexDays, monthCells, moodOf, newlyGrown, type SeenGarden } from '@/lib/garden/garden'
-import { fetchGarden, siteUrl } from '@/lib/garden/source'
-import type { ActivityId, GardenData, GardenDay } from '@/lib/garden/types'
+import { fetchGarden, GardenNotConnectedError, siteUrl } from '@/lib/garden/source'
+import type { ActivityId, GardenData, GardenDay, GardenPhoto } from '@/lib/garden/types'
 import GardenScene, { type Openable } from './garden-scene'
 import styles from './garden.module.css'
 
@@ -17,6 +17,16 @@ const STALE_MS = 5 * 60_000
 
 type Loaded = { data: GardenData; today: LocalDate; fresh: ActivityId[] }
 type Days = ReadonlyMap<LocalDate, GardenDay>
+
+const updatedAtFormat = new Intl.DateTimeFormat('ko-KR', {
+  timeZone: 'Asia/Seoul',
+  year: 'numeric',
+  month: 'numeric',
+  day: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+})
 
 function readSeen(): SeenGarden | null {
   try {
@@ -93,9 +103,9 @@ function Dialog({ title, onClose, children }: { title: string; onClose: () => vo
   )
 }
 
-function Photo({ url, alt }: { url: string; alt: string }) {
+function Photo({ url, alt }: GardenPhoto) {
   const [broken, setBroken] = useState(false)
-  if (broken) return <p>사진을 불러오지 못했어요.</p>
+  if (broken || !url) return <p>사진을 불러오지 못했어요.</p>
   // eslint-disable-next-line @next/next/no-img-element -- 정적 배포에서는 이미지 최적화 서버를 쓰지 않는다
   return <img src={siteUrl(url)} alt={alt} onError={() => setBroken(true)} />
 }
@@ -239,7 +249,7 @@ export default function GardenWidget() {
   const [month, setMonth] = useState<Month | null>(() => parseMonth(searchParams.get('month')))
   const [lastPicked, setLastPicked] = useState<LocalDate | null>(null)
   const [loaded, setLoaded] = useState<Loaded | null>(null)
-  const [failed, setFailed] = useState(false)
+  const [failed, setFailed] = useState<'network' | 'not-connected' | null>(null)
   const abortRef = useRef<AbortController | null>(null)
   const requestedAtRef = useRef(0)
 
@@ -263,10 +273,10 @@ export default function GardenWidget() {
           writeSeen({ date: today, ids: done })
         }
         setLoaded({ data, today, fresh })
-        setFailed(false)
+        setFailed(null)
       },
-      () => {
-        if (!controller.signal.aborted) setFailed(true)
+      (error: unknown) => {
+        if (!controller.signal.aborted) setFailed(error instanceof GardenNotConnectedError ? 'not-connected' : 'network')
       },
     )
   }, [followsToday])
@@ -305,12 +315,12 @@ export default function GardenWidget() {
   if (!loaded) {
     content = failed ? (
       <div className={styles.message} role="alert">
-        <p>정원을 불러오지 못했어요.</p>
+        <p>{failed === 'not-connected' ? '아직 노션의 정원 기록과 연결되지 않았어요.' : '정원을 불러오지 못했어요.'}</p>
         <button
           type="button"
           className={styles.button}
           onClick={() => {
-            setFailed(false)
+            setFailed(null)
             request()
           }}
         >
@@ -361,6 +371,16 @@ export default function GardenWidget() {
         {loaded && failed && (
           <p className={styles.notice} role="status">
             새 기록을 불러오지 못해 이전 정원을 보여 주고 있어요.
+          </p>
+        )}
+        {loaded?.data.stale && (
+          <p className={styles.notice} role="status">
+            노션에서 새 기록을 읽지 못해 마지막으로 읽은 정원을 보여 주고 있어요.
+          </p>
+        )}
+        {loaded?.data.fetchedAt && (
+          <p className={styles.notice}>
+            데이터 갱신 <time dateTime={loaded.data.fetchedAt}>{updatedAtFormat.format(new Date(loaded.data.fetchedAt))}</time>
           </p>
         )}
         {loaded?.data.sample && <p className={styles.sample}>예시 데이터</p>}
